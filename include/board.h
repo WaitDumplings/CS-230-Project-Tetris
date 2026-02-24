@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 
+class Piece; 
 class Board {
 private:
     int col;
@@ -15,6 +16,8 @@ public:
     int at(int r, int c) const;
     void set(int r, int c, int value);
     bool inBounds(int r, int c) const;
+    bool canPlace(const Piece& piece) const;
+    void lockPiece(const Piece& piece, int id = 1);
 
     // For Debug
     void printBoard() const;

@@ -1,4 +1,5 @@
 #include "board.h"
+#include "piece.h"
 #include <iostream>
 #include <cassert>
 
@@ -28,10 +29,28 @@ bool Board::inBounds(int r, int c) const {
 }
 
 void Board::printBoard() const {
-    for (const auto& row : grid) {
-        for (const auto& cell : row) {
+    for (const auto& line : grid) {
+        for (const auto& cell : line) {
             std::cout << cell << " ";
         }
         std::cout << std::endl;
     }
 }   
+
+bool Board::canPlace(const Piece& piece) const {
+    for (const auto& off : piece.offsets()) {
+        int rr = piece.getRow() + off.dr;
+        int cc = piece.getCol() + off.dc;
+        if (!inBounds(rr, cc)) return false;
+        if (at(rr, cc) != 0) return false;
+    }
+    return true;
+}
+
+void Board::lockPiece(const Piece& piece, int id) {
+    for (const auto& off : piece.offsets()) {
+        int rr = piece.getRow() + off.dr;
+        int cc = piece.getCol() + off.dc;
+        set(rr, cc, id);
+    }
+}
