@@ -2,19 +2,35 @@
 #include <string>
 #include "Board.h"
 #include "Piece.h"
+#include <random>
+
+PieceType test = PieceType::T;
+
+static std::mt19937 rng{ std::random_device{}() };
 
 static bool tick(Board& board, Piece& cur) {
     Piece down = cur.moved(1, 0);
     if (board.canPlace(down)) {
         cur = down;
-        return true; // falling
+        return true; // Falling
     }
 
     // lock
     board.lockPiece(cur, 1);
 
     // generate a new piece
-    cur = Piece(PieceType::O, 0, 4);
+    // Block Categories: O, I, S, Z, J, L, T
+    std::array<PieceType, 7> blockNames = {
+        PieceType::O, PieceType::I, PieceType::S,
+        PieceType::Z, PieceType::J, PieceType::L, PieceType::T
+    };
+
+    // get a random number [0, 7)
+    std::uniform_int_distribution<int> dist(0, static_cast<int>(blockNames.size()) - 1);
+    int idx = dist(rng);
+    // cur = Piece(blockNames[idx], 0, 4, true);
+
+    cur = Piece(test, 0, board.getCol() / 2 - 1, true); // FOR DEBUG
 
     // Game Over
     return board.canPlace(cur);
@@ -50,8 +66,9 @@ int main() {
 
     Board board(boardWidth, boardHeight);
 
-    // O blocks
-    Piece cur(PieceType::O, 0, boardWidth / 2 - 1);
+    // Initial Piece: O, at top-middle of board
+    // Piece cur(PieceType::O, 0, boardWidth / 2 - 1);
+    Piece cur(test, 0, boardWidth / 2 - 1); // FOR DEBUG
 
     std::cout << "Controls: a=left, d=right, s=down, w=rotate, q=quit\n";
 

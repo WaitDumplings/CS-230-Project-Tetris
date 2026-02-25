@@ -2,8 +2,13 @@
 #include <array>
 
 enum class PieceType {
-    O
-    // 以后加: I, T, S, Z, J, L
+    O,
+    I,
+    S,
+    Z,
+    J,
+    L,
+    T
 };
 
 struct CellOffset {
@@ -30,5 +35,5 @@ public:
     std::array<CellOffset, 4> offsets() const;
 
     Piece moved(int dr, int dc) const;
-    Piece rotatedCW() const;   // 先给 O 用“无变化”实现也行
+    Piece rotatedCW() const;  
 };

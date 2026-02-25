@@ -1,0 +1,3 @@
+/Users/maojie/Desktop/GitHub_Repo/CS-230-Project-Tetris/build/CMakeFiles/tetris_logic.dir
+/Users/maojie/Desktop/GitHub_Repo/CS-230-Project-Tetris/build/CMakeFiles/edit_cache.dir
+/Users/maojie/Desktop/GitHub_Repo/CS-230-Project-Tetris/build/CMakeFiles/rebuild_cache.dir
