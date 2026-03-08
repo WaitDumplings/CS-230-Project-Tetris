@@ -1,5 +1,5 @@
-#include "board.h"
-#include "piece.h"
+#include "Board.h"
+#include "Piece.h"
 #include <iostream>
 #include <cassert>
 

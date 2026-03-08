@@ -1,119 +1,151 @@
+#include <glad/glad.h>
+#include <GLFW/glfw3.h>
 #include <iostream>
-#include <string>
-#include "Board.h"
-#include "Piece.h"
-#include <random>
 
-PieceType test = PieceType::T;
+#include "Game.h"
+#include "Render.h"
 
-static std::mt19937 rng{ std::random_device{}() };
-
-static bool tick(Board& board, Piece& cur) {
-    Piece down = cur.moved(1, 0);
-    if (board.canPlace(down)) {
-        cur = down;
-        return true; // Falling
+static Piece computeGhost(const Board& board, const Piece& cur) {
+    Piece g = cur;
+    while (board.canPlace(g.moved(1, 0))) {
+        g = g.moved(1, 0);
     }
-
-    // lock
-    board.lockPiece(cur, 1);
-
-    // generate a new piece
-    // Block Categories: O, I, S, Z, J, L, T
-    std::array<PieceType, 7> blockNames = {
-        PieceType::O, PieceType::I, PieceType::S,
-        PieceType::Z, PieceType::J, PieceType::L, PieceType::T
-    };
-
-    // get a random number [0, 7)
-    std::uniform_int_distribution<int> dist(0, static_cast<int>(blockNames.size()) - 1);
-    int idx = dist(rng);
-    // cur = Piece(blockNames[idx], 0, 4, true);
-
-    cur = Piece(test, 0, board.getCol() / 2 - 1, true); // FOR DEBUG
-
-    // Game Over
-    return board.canPlace(cur);
+    return g;
 }
 
-// '@' : falling piecel: '#' : locked piece; '.' : empty
-static void printWithPiece(const Board& board, const Piece& piece) {
-    for (int r = 0; r < board.getRow(); ++r) {
-        for (int c = 0; c < board.getCol(); ++c) {
-            char ch = (board.at(r, c) == 0) ? '.' : '#';
-
-            // show '@' to represent block
-            for (const auto& off : piece.offsets()) {
-                int rr = piece.getRow() + off.dr;
-                int cc = piece.getCol() + off.dc;
-                if (rr == r && cc == c) {
-                    ch = '@';
-                    break;
-                }
-            }
-
-            std::cout << ch << ' ';
-        }
-        std::cout << '\n';
-    }
+static void glfwErrorCallback(int code, const char* desc) {
+    std::cerr << "GLFW Error " << code << ": " << desc << "\n";
 }
-
 
 int main() {
-    // Set Board: 10 x 20
-    int boardWidth = 10;
-    int boardHeight = 20;
+    glfwSetErrorCallback(glfwErrorCallback);
+    if (!glfwInit()) return 1;
 
-    Board board(boardWidth, boardHeight);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#ifdef __APPLE__
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#endif
 
-    // Initial Piece: O, at top-middle of board
-    // Piece cur(PieceType::O, 0, boardWidth / 2 - 1);
-    Piece cur(test, 0, boardWidth / 2 - 1); // FOR DEBUG
+    const int screenW = 800, screenH = 900;
+    GLFWwindow* win = glfwCreateWindow(screenW, screenH, "TetrisGL", nullptr, nullptr);
+    if (!win) { glfwTerminate(); return 1; }
 
-    std::cout << "Controls: a=left, d=right, s=down, w=rotate, q=quit\n";
+    glfwMakeContextCurrent(win);
+    glfwSwapInterval(1);
 
-    while (true) {
-        printWithPiece(board, cur);
-        std::cout << "> ";
-
-        std::string line;
-        if (!std::getline(std::cin, line)) break;
-
-        // empty = 's'
-        if (line.empty()) {
-            if (!tick(board, cur)) {
-                std::cout << "Game Over!\n";
-                break;
-            }
-            std::cout << "\n";
-            continue;
-        }
-
-        char cmd = line[0];
-        if (cmd == 'q') break;
-
-        // s：down
-        if (cmd == 's') {
-            if (!tick(board, cur)) {
-                std::cout << "Game Over!\n";
-                break;
-            }
-            std::cout << "\n";
-            continue;
-        }
-
-        // asd: mv; w: rotate
-        Piece next = cur;
-        if (cmd == 'a') next = cur.moved(0, -1);
-        else if (cmd == 'd') next = cur.moved(0,  1);
-        else if (cmd == 'w') next = cur.rotatedCW();
-
-        if (board.canPlace(next)) {
-            cur = next;
-        }
-
-        std::cout << "\n";
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+        std::cerr << "Failed to load GLAD\n";
+        glfwDestroyWindow(win);
+        glfwTerminate();
+        return 1;
     }
 
+    // ===== Game config (from your non-gl main) =====
+    Game::Config cfg;
+    cfg.boardW = 10;
+    cfg.boardH = 20;
+    cfg.gravityBase = 0.5;
+    cfg.lockDelay = 0.45;
+    cfg.maxActionsPerUpdate = 8;
+
+    Game game(cfg);
+
+    // ===== Renderer =====
+    Renderer renderer;
+    if (!renderer.init(screenW, screenH, cfg.boardW, cfg.boardH)) {
+        std::cerr << "Renderer init failed\n";
+        glfwDestroyWindow(win);
+        glfwTerminate();
+        return 1;
+    }
+
+    // ===== Edge-trigger input states =====
+    auto isDown = [&](int key){ return glfwGetKey(win, key) == GLFW_PRESS; };
+    bool prevA=false, prevD=false, prevS=false, prevW=false, prevSpace=false;
+
+    double last = glfwGetTime();
+
+    double shakeT = 0.0; // 震动计时器
+    
+    while (!glfwWindowShouldClose(win) && !game.isGameOver()) {
+        glfwPollEvents();
+
+        // dt
+        double now = glfwGetTime();
+        double dt = now - last;
+        last = now;
+
+        // ESC quit
+        if (isDown(GLFW_KEY_ESCAPE)) break;
+
+        // edge-trigger enqueue (same mapping as your terminal version)
+        bool a = isDown(GLFW_KEY_A);
+        if (a && !prevA) game.enqueue(Game::Action::Left);
+        prevA = a;
+
+        bool d = isDown(GLFW_KEY_D);
+        if (d && !prevD) game.enqueue(Game::Action::Right);
+        prevD = d;
+
+        bool s = isDown(GLFW_KEY_S);
+        if (s && !prevS) game.enqueue(Game::Action::SoftDrop);
+        prevS = s;
+
+        bool w = isDown(GLFW_KEY_W);
+        if (w && !prevW) game.enqueue(Game::Action::RotateCW);
+        prevW = w;
+
+        bool space = isDown(GLFW_KEY_SPACE);
+        if (space && !prevSpace) {
+            game.enqueue(Game::Action::HardDrop);
+            shakeT = 0.12; // 先用 hard drop 当作锁定触发测试
+        }
+        prevSpace = space;
+
+        // update
+        game.update(dt);
+
+        if (game.clearFxT > 0.0) {
+            game.clearFxT -= dt;
+            if (game.clearFxT <= 0.0) {
+                game.clearFxT = 0.0;
+                game.clearFxRows.clear();
+            }
+        }
+
+        float dx = 0.0f, dy = 0.0f;
+        if (shakeT > 0.0) {
+            shakeT -= dt;
+            // 像素级抖动：-2,0,2
+            dx = float((rand() % 3) - 1) * 2.0f;
+            dy = float((rand() % 3) - 1) * 2.0f;
+        }
+        renderer.setShake(dx, dy);
+
+        // render
+        renderer.beginFrame();
+        renderer.drawBoardBorder(glm::vec4(0.9f,0.9f,0.95f,1.0f));
+        renderer.drawBoard(game.board());
+
+        // 闪白覆盖（alpha 随时间衰减更好看）
+        if (game.clearFxT > 0.0) {
+            float a = 0.85f * float(game.clearFxT / 0.15); // 线性衰减
+            renderer.drawClearFlash(game.clearFxRows, a);
+        }
+
+        Piece ghost = computeGhost(game.board(), game.current());
+        renderer.drawPiece(ghost, glm::vec4(0.85f, 0.85f, 0.95f, 0.30f));   // ghost：灰白半透明
+
+        renderer.drawPiece(game.current(), glm::vec4(0.2f, 0.6f, 0.95f, 1.0f)); // 当前块：实心
+        renderer.endFrame();
+        glfwSwapBuffers(win);
+
+    }
+
+    renderer.shutdown();
+    glfwDestroyWindow(win);
+    glfwTerminate();
     return 0;
 }
