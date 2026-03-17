@@ -11,8 +11,6 @@ static std::vector<PieceType> allTypes() {
     };
 }
 
-Game::Game() : Game(Config{}) {}
-
 Game::Game(const Config& cfg)
     : cfg_(cfg),
       board_(cfg.boardW, cfg.boardH),
@@ -28,20 +26,16 @@ void Game::enqueue(Action a) {
 }
 
 double Game::gravityIntervalForLevel(int lv) const {
-    // 简单的 level->interval：每升一级加速 10%，并有下限
-    // 你后面可以换成更贴近官方的表
     double t = cfg_.gravityBase * std::pow(0.90, std::max(0, lv - 1));
     return std::max(cfg_.gravityMin, t);
 }
 
 int Game::pieceId(PieceType t) const {
-    // 用 1..7，0 代表空
     return static_cast<int>(t) + 1;
 }
 
 void Game::refillNextIfNeeded() {
     while ((int)nextQueue_.size() < cfg_.nextReserve) {
-        // 如果 bag 空了，就生成一个 7-bag
         if (bag_.empty()) {
             bag_ = allTypes();
             std::shuffle(bag_.begin(), bag_.end(), rng_);
@@ -56,7 +50,6 @@ void Game::spawnNext() {
     PieceType t = nextQueue_.front();
     nextQueue_.pop_front();
 
-    // spawn 在顶中间；你后面可以加 hidden rows 或更精细的 spawn offset
     int spawnR = 0;
     int spawnC = board_.getCol() / 2 - 1;
 
@@ -65,7 +58,6 @@ void Game::spawnNext() {
     gravityTimer_ = 0.0;
     lockTimer_ = 0.0;
 
-    // spawn 放不下 => game over
     if (!board_.canPlace(cur_)) {
         gameOver_ = true;
     }
@@ -83,7 +75,6 @@ bool Game::tryMove(const Piece& p, bool resetLockIfSuccess) {
 
     cur_ = p;
 
-    // 如果原本触底，玩家成功移动/旋转，重置 lock timer（实现 lock delay）
     if (resetLockIfSuccess) {
         lockTimer_ = 0.0;
     }
@@ -101,13 +92,11 @@ bool Game::tryApply(Action a) {
             return tryMove(cur_.moved(0, 1), /*resetLockIfSuccess=*/true);
 
         case Action::RotateCW: {
-            // 先做最朴素的旋转失败就不旋（后面再加 wall-kick）
             Piece rot = cur_.rotatedCW();
             return tryMove(rot, /*resetLockIfSuccess=*/true);
         }
 
         case Action::SoftDrop:
-            // 手动下移一格（不直接锁）
             stepDown(/*fromGravity=*/false);
             return true;
 
@@ -125,13 +114,10 @@ bool Game::stepDown(bool fromGravity) {
     if (board_.canPlace(down)) {
         cur_ = down;
 
-        // 下落过程中 lockTimer 不应该累积
         lockTimer_ = 0.0;
         return true; // still falling
     }
 
-    // 不能下：触底
-    // fromGravity 只是标注来源，这里不做差异逻辑（你以后想做“软降加分”可以用）
     (void)fromGravity;
     return false;
 }
@@ -154,12 +140,11 @@ void Game::lockNow() {
 
     auto rows = clearFullLines();
     int cleared = (int)rows.size();
-    updateScoreOnClear(cleared);
 
-    // 触发闪白特效
+    // flash white
     if (cleared > 0) {
         clearFxRows = rows;
-        clearFxT = 0.15;  // 0.12~0.2 都行
+        clearFxT = 0.3;  // flash time (s)
     }
 
     spawnNext();
@@ -169,7 +154,7 @@ std::vector<int> Game::clearFullLines() {
     int H = board_.getRow();
     int W = board_.getCol();
 
-    std::vector<int> clearedRows;   // 记录被清的行号（原始 r）
+    std::vector<int> clearedRows;   // record cleared row indices
 
     int writeRow = H - 1;
     for (int r = H - 1; r >= 0; --r) {
@@ -199,25 +184,11 @@ std::vector<int> Game::clearFullLines() {
     return clearedRows;
 }
 
-void Game::updateScoreOnClear(int cleared) {
-    if (cleared <= 0) return;
-
-    lines_ += cleared;
-
-    // 简单 Tetris 计分：1/2/3/4 行
-    // 以后你可以加入 soft drop/hard drop 加分、combo 等
-    static const int base[5] = {0, 100, 300, 500, 800};
-    score_ += base[cleared] * level_;
-
-    // 每 10 行升一级
-    level_ = 1 + (lines_ / 10);
-}
-
 void Game::update(double dt) {
     if (gameOver_) return;
     if (dt < 0) return;
 
-    // 1) 处理输入队列（最多处理 N 个，避免一帧吞太多）
+    // process player actions
     int processed = 0;
     while (!actionQueue_.empty() && processed < cfg_.maxActionsPerUpdate) {
         Action a = actionQueue_.front();
@@ -227,21 +198,23 @@ void Game::update(double dt) {
         if (gameOver_) return;
     }
 
-    // 2) 重力下落
+    // gravity
     gravityTimer_ += dt;
 
+    // Game Level: 1
     double interval = gravityIntervalForLevel(level_);
+
     while (gravityTimer_ >= interval) {
         gravityTimer_ -= interval;
 
         bool falling = stepDown(/*fromGravity=*/true);
         if (!falling) {
-            // 已触底：开始 lock delay 计时
+            // locked in stepDown
             break;
         }
     }
 
-    // 3) lock delay：触底后累计时间，到点就锁
+    // lock delay
     if (isGrounded()) {
         lockTimer_ += dt;
         if (lockTimer_ >= cfg_.lockDelay) {

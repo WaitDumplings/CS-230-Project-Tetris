@@ -77,7 +77,7 @@ std::array<CellOffset, 4> Piece::offsets() const {
                 // reverse L rotated CW：2x3
                 return { CellOffset{0,0}, CellOffset{0,1}, CellOffset{0,2}, CellOffset{1,0} };
             } else if (rot % 4 == 2) {
-                // reverse L rotated 180°：3x2
+                // reverse L rotated 180：3x2
                 return { CellOffset{0,0}, CellOffset{0,1}, CellOffset{1,1}, CellOffset{2,1} };
             } else {
                 // reverse L rotated CCW：2x3
@@ -92,7 +92,7 @@ std::array<CellOffset, 4> Piece::offsets() const {
                 // L rotated CW：2x3
                 return { CellOffset{0,0}, CellOffset{1,0}, CellOffset{1,1}, CellOffset{1,2} };
             } else if (rot % 4 == 2) {
-                // L rotated 180°：3x2
+                // L rotated 180：3x2
                 return { CellOffset{0,0}, CellOffset{0,1}, CellOffset{1,0}, CellOffset{2,0} };
             } else {
                 // L rotated CCW：2x3
@@ -107,7 +107,7 @@ std::array<CellOffset, 4> Piece::offsets() const {
                 // T rotated CW：3x2
                 return { CellOffset{0,1}, CellOffset{1,0}, CellOffset{1,1}, CellOffset{2,1} };
             } else if (rot % 4 == 2) {
-                // T rotated 180°：2x3
+                // T rotated 180：2x3
                 return { CellOffset{0,1}, CellOffset{1,0}, CellOffset{1,1}, CellOffset{1,2} };
             } else {
                 // T rotated CCW：3x2

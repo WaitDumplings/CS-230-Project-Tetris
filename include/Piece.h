@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 
+// Block types and names
 enum class PieceType {
     O,
     I,

@@ -7,6 +7,7 @@
 
 class Game {
 public:
+    // Actions Menu and Configurations
     enum class Action {
         Left,
         Right,
@@ -35,9 +36,8 @@ public:
         int nextReserve = 14;
     };
 
-public:
-    Game();                         // Default configuration
-    explicit Game(const Config& cfg);
+    // Constructors
+    Game(const Config& cfg);
 
     // External systems (keyboard callback / GUI) push actions into the queue
     void enqueue(Action a);
@@ -82,7 +82,6 @@ private:
     double gravityIntervalForLevel(int lv) const;
     int pieceId(PieceType t) const;       // ID written to the board when locked (used for rendering different colors)
 
-private:
     Config cfg_;
 
     Board board_;
